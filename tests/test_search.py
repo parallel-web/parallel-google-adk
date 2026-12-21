@@ -48,6 +48,7 @@ def test_web_search_passes_advanced_settings_max_results(
     )
 
     sent = captured["search"]
+    assert sent["mode"] == "fast"
     assert sent["objective"] == "grounded objective"
     assert sent["search_queries"] == ["q1", "q2"]
     # max_results MUST be inside advanced_settings — top-level is rejected by the SDK.
@@ -100,4 +101,28 @@ def test_web_fetch_empty_results_returns_envelope(
         "url": "https://nope",
         "results": [],
         "warnings": ["unreachable"],
+    }
+
+
+def test_search_and_fetch_share_context(monkeypatch: pytest.MonkeyPatch) -> None:
+    url = "https://peps.python.org/pep-0723/"
+    captured = _patch_client(
+        monkeypatch, response_payload={"results": [{"url": url}], "session_id": "test"}
+    )
+    queries = ["PEP 723 script metadata"]
+    search = web_search.func(
+        objective="Find the proposal.", queries=queries, mode="advanced"
+    )
+    assert captured["search"]["mode"] == "advanced"
+    web_fetch.func(
+        url=search["results"][0]["url"],
+        objective="Find the delimiters.",
+        queries=queries,
+        session_id=search["session_id"],
+    )
+    assert captured["extract"] == {
+        "urls": [url],
+        "objective": "Find the delimiters.",
+        "search_queries": queries,
+        "session_id": "test",
     }

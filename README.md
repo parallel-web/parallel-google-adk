@@ -49,8 +49,8 @@ runner = Runner(agent=agent, app_name="my-app", plugins=[ParallelTracingPlugin()
 
 | Tool | What it does |
 |---|---|
-| `web_search` | Grounded web search returning citation-aware excerpts. |
-| `web_fetch` | Clean content from a single URL. Handles JS and PDFs. |
+| `web_search` | Search with a goal and short keyword queries. Defaults to `fast`. Set `mode="advanced"` for complex questions. |
+| `web_fetch` | Read excerpts from a URL. Pass the same `queries` and the `session_id` returned by `web_search`. |
 | `extract` | Batch extraction across 1–20 URLs with optional objective. |
 | `deep_research` | Multi-hop investigation with per-claim citations. Returns a markdown report. |
 | `enrich` | Structured (JSON-Schema-conforming) enrichment of a list of entities. |

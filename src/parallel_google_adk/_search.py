@@ -8,7 +8,7 @@ parallel-web SDK with a single auth path.
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from google.adk.tools import FunctionTool
 
@@ -22,7 +22,7 @@ def web_search(
     ],
     queries: Annotated[
         list[str],
-        "1–5 keyword search queries (3–6 words each).",
+        "Use 1–3 distinct keyword queries of 3–6 words each.",
     ],
     max_results: Annotated[
         int,
@@ -32,6 +32,10 @@ def web_search(
         int | None,
         "Optional ceiling on total characters across all excerpts.",
     ] = None,
+    mode: Annotated[
+        Literal["turbo", "fast", "basic", "advanced"],
+        "Use fast for most searches or advanced for complex questions.",
+    ] = "fast",
 ) -> dict[str, Any]:
     """Search the web for current, citation-aware information.
 
@@ -42,6 +46,7 @@ def web_search(
     client = get_client()
     kwargs: dict[str, Any] = {
         "objective": objective,
+        "mode": mode,
         "search_queries": list(queries),
         "advanced_settings": {"max_results": max_results},
     }
@@ -55,7 +60,15 @@ def web_fetch(
     url: Annotated[str, "The URL to fetch. Must be a fully-qualified http(s) URL."],
     objective: Annotated[
         str | None,
-        "Optional focus for the extraction — what to keep relevant. Omit for full extraction.",
+        "What to verify on this page. The tool returns excerpts.",
+    ] = None,
+    queries: Annotated[
+        list[str] | None,
+        "Reuse the keyword queries that found this page.",
+    ] = None,
+    session_id: Annotated[
+        str | None,
+        "Use the session_id returned by web_search for this task.",
     ] = None,
 ) -> dict[str, Any]:
     """Fetch a single URL and return clean, LLM-ready content.
@@ -68,6 +81,10 @@ def web_fetch(
     kwargs: dict[str, Any] = {"urls": [url]}
     if objective is not None:
         kwargs["objective"] = objective
+    if queries:
+        kwargs["search_queries"] = list(queries)
+    if session_id:
+        kwargs["session_id"] = session_id
     response = client.extract(**kwargs)
     envelope = response.model_dump()
     results = envelope.get("results") or []
