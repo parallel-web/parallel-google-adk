@@ -7,13 +7,14 @@ path across this package.
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from google.adk.tools import FunctionTool
 
 from ._client import get_client
 
 
+@FunctionTool
 def web_search(
     objective: Annotated[
         str,
@@ -21,26 +22,32 @@ def web_search(
     ],
     queries: Annotated[
         list[str],
-        "1–5 keyword search queries (3–6 words each).",
+        "Use 1–3 distinct keyword queries of 3–6 words each.",
     ],
     max_results: Annotated[
         int,
-        "Maximum number of excerpts to return. 1–10 recommended.",
+        "Maximum number of search results to return.",
     ] = 5,
     max_chars_total: Annotated[
         int | None,
         "Optional ceiling on total characters across all excerpts.",
     ] = None,
+    mode: Annotated[
+        Literal["turbo", "fast", "basic", "advanced"],
+        "Use fast for most searches or advanced for complex questions.",
+    ] = "fast",
 ) -> dict[str, Any]:
     """Search the web for current, citation-aware information.
 
-    Returns LLM-optimized excerpts with source URLs. Use this when you need
-    grounded facts or don't have specific URLs in hand. Prefer web_fetch when
-    you already know which URL to read.
+    Describe the goal in objective and supply 1–3 keyword queries of 3–6 words
+    each. Use fast by default, turbo for low latency, basic for longer snippets,
+    or advanced for complex questions. Returns excerpts with source URLs and a
+    session_id for web_fetch.
     """
     client = get_client()
     kwargs: dict[str, Any] = {
         "objective": objective,
+        "mode": mode,
         "search_queries": list(queries),
         "advanced_settings": {"max_results": max_results},
     }
@@ -50,32 +57,45 @@ def web_search(
     return response.model_dump()
 
 
+@FunctionTool
 def web_fetch(
     url: Annotated[str, "The URL to fetch. Must be a fully-qualified http(s) URL."],
     objective: Annotated[
         str | None,
-        "Optional focus for the extraction — what to keep relevant. Omit for full extraction.",
+        "What to verify on this page.",
+    ] = None,
+    queries: Annotated[
+        list[str] | None,
+        "Reuse the keyword queries that found this page.",
+    ] = None,
+    session_id: Annotated[
+        str | None,
+        "Use the session_id returned by web_search for this task.",
     ] = None,
 ) -> dict[str, Any]:
-    """Fetch a single URL and return clean, LLM-ready content.
+    """Read a single URL, including JavaScript-rendered pages and PDFs.
 
-    Handles JavaScript-rendered pages and PDFs. Use this when you already know
-    the URL (e.g. after a web_search call). For multi-URL or batch extraction
-    with richer options, use the `extract` tool instead.
+    Provide an objective or queries to focus the excerpts. If web_search
+    found the URL, reuse its queries and session_id for the same task.
+    If the page is unavailable, check errors. Use extract for multiple URLs.
     """
     client = get_client()
     kwargs: dict[str, Any] = {"urls": [url]}
     if objective is not None:
         kwargs["objective"] = objective
+    if queries:
+        kwargs["search_queries"] = list(queries)
+    if session_id:
+        kwargs["session_id"] = session_id
     response = client.extract(**kwargs)
     envelope = response.model_dump()
-    results = envelope.get("results") or []
-    return (
-        results[0]
-        if results
-        else {"url": url, "results": [], "warnings": envelope.get("warnings")}
-    )
-
-
-web_search = FunctionTool(web_search)
-web_fetch = FunctionTool(web_fetch)
+    results = envelope.get("results")
+    if results:
+        return results[0]
+    # Extract can return HTTP 200 with a per-URL failure in errors.
+    return {
+        "url": url,
+        "results": [],
+        "errors": envelope.get("errors", []),
+        "warnings": envelope.get("warnings"),
+    }

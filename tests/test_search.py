@@ -1,4 +1,4 @@
-"""Unit tests for search.py — verify SDK call shape, not HTTP transport."""
+"""Tests for the Search and Fetch tools."""
 
 from __future__ import annotations
 
@@ -6,6 +6,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+import respx
+from parallel import Parallel
 
 from parallel_google_adk import web_fetch, web_search
 
@@ -48,6 +50,7 @@ def test_web_search_passes_advanced_settings_max_results(
     )
 
     sent = captured["search"]
+    assert sent["mode"] == "fast"
     assert sent["objective"] == "grounded objective"
     assert sent["search_queries"] == ["q1", "q2"]
     # max_results MUST be inside advanced_settings — top-level is rejected by the SDK.
@@ -99,5 +102,55 @@ def test_web_fetch_empty_results_returns_envelope(
     assert result == {
         "url": "https://nope",
         "results": [],
+        "errors": [],
         "warnings": ["unreachable"],
     }
+
+
+def test_fetch_reports_page_error_with_search_context(
+    monkeypatch: pytest.MonkeyPatch, respx_mock: respx.MockRouter
+) -> None:
+    base_url = "https://api.parallel.test"
+    url = "https://example.com/missing"
+    queries = ["PEP 723 script metadata"]
+    error = {"url": url, "error_type": "http_error", "http_status_code": 404}
+
+    respx_mock.post(f"{base_url}/v1/search", json__mode="turbo").respond(
+        json={
+            "search_id": "search_1",
+            "session_id": "session_1",
+            "results": [{"url": url, "excerpts": []}],
+        }
+    )
+    respx_mock.post(
+        f"{base_url}/v1/extract",
+        json={
+            "urls": [url],
+            "objective": "Find the delimiters.",
+            "search_queries": queries,
+            "session_id": "session_1",
+        },
+    ).respond(
+        json={
+            "extract_id": "extract_1",
+            "session_id": "session_1",
+            "results": [],
+            "errors": [error],
+        }
+    )
+
+    with Parallel(api_key="test", base_url=base_url) as client:
+        monkeypatch.setattr("parallel_google_adk._search.get_client", lambda: client)
+        search = web_search.func(
+            objective="Find the proposal.", queries=queries, mode="turbo"
+        )
+        page = web_fetch.func(
+            url=search["results"][0]["url"],
+            objective="Find the delimiters.",
+            queries=queries,
+            session_id=search["session_id"],
+        )
+
+    assert page["url"] == url
+    assert page["results"] == []
+    assert page["errors"][0]["http_status_code"] == 404
