@@ -20,9 +20,9 @@ export PARALLEL_API_KEY=your-key-here # get one at https://platform.parallel.ai
 ## Quickstart
 
 ```python
-import os
 from google.adk.agents import LlmAgent
 from google.adk.runners import Runner
+from google.adk.sessions import InMemorySessionService
 
 from parallel_google_adk import (
     web_search, web_fetch, extract,
@@ -42,15 +42,20 @@ agent = LlmAgent(
 )
 
 # Plugins attach to the Runner, not the agent.
-runner = Runner(agent=agent, app_name="my-app", plugins=[ParallelTracingPlugin()])
+runner = Runner(
+    agent=agent,
+    app_name="my-app",
+    session_service=InMemorySessionService(),
+    plugins=[ParallelTracingPlugin()],
+)
 ```
 
 ## Tools
 
 | Tool | What it does |
 |---|---|
-| `web_search` | Search with a goal and short keyword queries. Defaults to `fast`. Set `mode="advanced"` for complex questions. |
-| `web_fetch` | Read excerpts from a URL. Pass the same `queries` and the `session_id` returned by `web_search`. |
+| `web_search` | Search with a goal and short keyword queries. The tool now defaults to `fast`. Set `mode="advanced"` to keep the previous behavior. [Compare search modes](https://docs.parallel.ai/search/modes). |
+| `web_fetch` | Read one URL. An optional `objective` or `queries` focuses the excerpts. For a search result, reuse the original `queries` and the returned `session_id` within the same task. |
 | `extract` | Batch extraction across 1–20 URLs with optional objective. |
 | `deep_research` | Multi-hop investigation with per-claim citations. Returns a markdown report. |
 | `enrich` | Structured (JSON-Schema-conforming) enrichment of a list of entities. |
