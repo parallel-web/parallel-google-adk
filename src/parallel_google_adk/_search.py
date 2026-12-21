@@ -39,9 +39,9 @@ def web_search(
 ) -> dict[str, Any]:
     """Search the web for current, citation-aware information.
 
-    Returns LLM-optimized excerpts with source URLs. Use this when you need
-    grounded facts or don't have specific URLs in hand. Prefer web_fetch when
-    you already know which URL to read.
+    Describe the goal in objective and supply 1–3 short keyword queries.
+    Use the default fast mode for most searches or advanced for complex
+    questions. Returns excerpts with source URLs and a session_id for web_fetch.
     """
     client = get_client()
     kwargs: dict[str, Any] = {
@@ -73,9 +73,9 @@ def web_fetch(
 ) -> dict[str, Any]:
     """Fetch a single URL and return clean, LLM-ready content.
 
-    Handles JavaScript-rendered pages and PDFs. Use this when you already know
-    the URL (e.g. after a web_search call). For multi-URL or batch extraction
-    with richer options, use the `extract` tool instead.
+    Use this for a known URL, including JavaScript-rendered pages and PDFs.
+    If web_search found the URL, pass the same queries and the session_id
+    it returned for this task. Use extract for multiple URLs.
     """
     client = get_client()
     kwargs: dict[str, Any] = {"urls": [url]}
