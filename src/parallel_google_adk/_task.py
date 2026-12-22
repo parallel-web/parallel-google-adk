@@ -9,7 +9,7 @@ poll internally and accepts no output schema (returns a markdown report).
 
 ``enrich`` needs to pass a JSON Schema dict, which ``execute()`` rejects (it
 only accepts Pydantic classes / strings); so it routes via
-``client.beta.task_run.create(task_spec={"output_schema": {"type": "json", "json_schema": ...}})``
+``client.task_run.create(task_spec={"output_schema": {"type": "json", "json_schema": ...}})``
 followed by ``client.task_run.result(run_id, api_timeout=...)`` for polling.
 
 Default processor is ``pro-fast`` for deep research (good speed/quality
@@ -108,7 +108,9 @@ def enrich(
     # classes or strings), so we use the create() + result() path. The schema
     # must be wrapped in the discriminated-union envelope:
     # {"type": "json", "json_schema": <our schema>}.
-    run = client.beta.task_run.create(
+    # client.task_run.create works on parallel-web 0.5.x and 1.x; the old
+    # client.beta.task_run alias was removed in 1.0.
+    run = client.task_run.create(
         input=payload,
         processor=processor,
         task_spec={"output_schema": {"type": "json", "json_schema": schema}},
